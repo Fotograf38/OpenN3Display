@@ -36,9 +36,15 @@ type, a 32-bit counter at 3.84 MHz, the payload XORed with the counter's low byt
   start of toybox `cat` or `sleep` costs about 13 ms of CPU there. The stock `/sbin/busybox`
   starts in under 3 ms, and the shell's own `read -t` waits without starting anything.
   `tail -f` fails with "Permission denied" on its inotify watch.
-- **OPEN on the N3:** the signs of the axes while worn, whether the log keeps growing during a
+- **Yaw and pitch signs (PROVEN, worn by the owner, 2026-12-23):** right and up are positive.
+- **OPEN on the N3:** roll while worn (its sign follows from the other two axes), whether the log keeps growing during a
   long Fast stream (on Goggles 2 it is reported to stop after about 300 s), the effect on the
   stream's latency, and the feel. `openn3display headtrack` prints the angles and poses per second.
+- **OpenTrack 2026.1.0 (PROVEN on the PC, 2026-12-23):** known angles sent to its UDP input came
+  out at its game output (FreeTrack shared memory) with yaw to the right and pitch up. OpenTrack
+  counts roll to the **left** shoulder as positive (its SteamVR module: `roll = asin(m[1][0])`),
+  the goggles to the right one, so the packet carries `-roll`. A program that takes the packet
+  directly and counts roll the other way needs `--invert-roll`.
 - **Center the view while wearing the goggles.** Lying on the desk they read a pitch near -80
   degrees, where yaw and roll run into each other, so a center taken there is of no use.
 

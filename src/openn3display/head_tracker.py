@@ -216,7 +216,7 @@ class HeadTracker:
         self._threads: list[threading.Thread] = []
         self.state: HeadState = "waiting"
         self.received = 0  # poses read from the goggles
-        self.angles: tuple[float, float, float] | None = None  # yaw, pitch and roll sent last
+        self.angles: tuple[float, float, float] | None = None  # yaw, pitch and roll now, signs as in HeadPose
 
     def start(self) -> None:
         for run, name in ((self._read_loop, "head-read"), (self._send_loop, "head-send")):
@@ -325,7 +325,10 @@ class HeadTracker:
                 time.sleep(SEND_INTERVAL)
 
     def _packet(self, pose: HeadPose) -> bytes:
-        """OpenTrack's "UDP over network": x, y, z, yaw, pitch, roll as little-endian doubles."""
+        """OpenTrack's "UDP over network": x, y, z, yaw, pitch, roll as little-endian doubles.
+
+        OpenTrack counts roll to the left shoulder as positive, the goggles to the right one.
+        """
         center = self._center
         if center is None:
             center = self._center = pose
@@ -333,4 +336,5 @@ class HeadTracker:
             sign * wrap180(value - zero)
             for sign, value, zero in zip(self._signs, pose[1:], center[1:])
         )
-        return struct.pack("<6d", 0.0, 0.0, 0.0, *self.angles)  # type: ignore[misc]
+        yaw, pitch, roll = self.angles  # type: ignore[misc]
+        return struct.pack("<6d", 0.0, 0.0, 0.0, yaw, pitch, -roll)

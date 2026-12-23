@@ -237,6 +237,14 @@ def test_the_log_says_why_there_is_no_head_pose(code: str, expected: str) -> Non
     assert len(logs) == 1 and expected in logs[0]
 
 
+@pytest.mark.parametrize(("flip", "roll"), [(False, -12), (True, 12)])
+def test_opentrack_counts_roll_to_the_left_as_positive(flip: bool, roll: float) -> None:
+    head = HeadTracker(StreamConfig(head_invert_roll=flip), command=["unused"])
+    head._packet(HeadPose(0, 0, 0, 0))
+    assert struct.unpack("<6d", head._packet(HeadPose(1, 30, 20, 12)))[3:] == (30, 20, roll)
+    assert head.angles == (30, 20, -roll)
+
+
 def test_a_missing_adb_is_no_crash() -> None:
     logs: list[str] = []
     head = HeadTracker(StreamConfig(), on_log=logs.append, command=["no-such-program-here"])

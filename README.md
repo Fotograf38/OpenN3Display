@@ -139,7 +139,7 @@ Plug in USB-C, click **Start streaming** and fly your simulator in the goggles: 
 - **Checks before it starts.** USB, ADB, firmware, Analog, encoder and network are checked while the DJI screen is still on. The first problem is shown with a button that fixes it.
 - **Battery and temperature on the goggles**, not on your PC monitor.
 - **The DJI screen comes back by itself** when you stop, close the app or lose the connection.
-- **Head tracking (experimental).** Switch it on on the **Stream** page and your head movement goes to [OpenTrack](https://github.com/opentrack/opentrack) (input *UDP over network*, port 4242). `Ctrl+Alt+Home` centers the view. It only reads a log the goggles write anyway, which reaches the PC about 13 times a second, so it suits looking around, not fast head movements. Checked on an N3 lying on a desk, not yet while worn or during a stream ([details](docs/HEADTRACKING_PRELOG.md#live-head-tracking-in-the-app)).
+- **Head tracking (experimental).** Switch it on on the **Stream** page and your head movement goes to [OpenTrack](https://github.com/opentrack/opentrack) (input *UDP over network*, port 4242). `Ctrl+Alt+Home` centers the view. It only reads a log the goggles write anyway, which reaches the PC about 13 times a second, so it suits looking around, not fast head movements. Checked on an N3 and with OpenTrack 2026.1.0, not yet during a stream ([details](docs/HEADTRACKING_PRELOG.md#live-head-tracking-in-the-app)).
 
 <details>
 <summary><b>How the latency went from 95 ms to 25 ms</b></summary>
