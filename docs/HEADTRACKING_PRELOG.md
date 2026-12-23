@@ -7,6 +7,42 @@ integration remain open. See the
 [`dji_blackbox` proposal for `burst_size: 0`](#gfly-burst-size-zero)
 and [where testing stopped](#where-testing-stopped).
 
+**Update, 2026-12-23.** The app now has [live head tracking](#live-head-tracking-in-the-app)
+through the GFLY log. The faster pre-log source is still open.
+
+## Live head tracking in the app
+
+`src/openn3display/head_tracker.py` follows the newest
+`/blackbox/flight*/gls_flyctrl/GFLY-*.DAT` with `adb exec-out` and sends OpenTrack's
+"UDP over network" packet (six little-endian doubles: x, y, z, yaw, pitch, roll). It only
+reads. No file is written on the goggles and no command goes to the M7. The script on the
+goggles ends by itself when the PC stops reading or the log stops growing.
+
+| Record | Size | Quaternion w, x, y, z | Yaw, pitch, roll (degrees) |
+| --- | ---: | --- | --- |
+| `0x4A4D`, ~200 Hz | 100 B | payload offset 54 | payload offset 70 |
+| `0x8219`, ~100 Hz, only used when the first is missing | 117 B | payload offset 3 | payload offset 19 |
+
+A record is `0x55`, a 10-bit size, a CRC8 of those three bytes (start value `0x77`), a 16-bit
+type, a 32-bit counter at 3.84 MHz, the payload XORed with the counter's low byte, and a CRC16.
+
+- **PROVEN offline** on a log from Goggles 3 (`tests/data/`): sizes, CRC8, offsets and 5.00 ms
+  between poses.
+- **Indirect evidence for the N3:** the 19,205 ticks between poses reported in issue #17 are
+  5.00 ms at 3.84 MHz, and the 199.28 quaternion records per second below match `0x4A4D`.
+- **OPEN on the N3:** the record layout, the signs of the axes, whether the log keeps growing
+  while Fast runs with `dji_glasses` stopped (on Goggles 2 it is reported to stop after about
+  300 s), and the feel. `openn3display headtrack` prints the angles and the poses per second.
+  If the layout differs, the log names the record types it found.
+
+The log reaches the PC in blocks, ~77 ms apart (median, see below). By default the poses in a
+block are replayed at their own pace, 80 ms later (`--smooth-ms`, `head_smooth_ms`). With 0 the
+newest pose is sent at once: less delay, but the view moves in steps.
+
+**Next step for a faster source.** Issue #17 reports that `0x150031` switches attitude
+forwarding and `0x150032` carries 26-byte quaternion messages at 99.85 Hz on the N3 without a
+drone. Subscribing to it means sending a command to the M7, and the payloads aren't published.
+
 ## Evidence
 
 | Path | Rate | Evidence |

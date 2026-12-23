@@ -120,6 +120,7 @@ class Model:
     stream_error: str = ""
     analog_stopped: bool = False  # this start was asked to stop Analog first
     encoder: str = ""  # the one in use while streaming
+    head: Literal["", "waiting", "on", "lost"] = ""  # head tracking during this stream
     fast_ready: bool = False
     encoders: tuple[str, ...] | None = None  # None: not checked yet
 

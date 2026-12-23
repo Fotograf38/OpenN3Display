@@ -117,6 +117,13 @@ class StreamConfig:
     opendji_root: str = ""
     backup_dir: str = r"C:\n3-backup"
     csv_log_path: str = ""
+    head_tracking: bool = False  # send the goggles' head pose to OpenTrack while streaming
+    head_host: str = "127.0.0.1"
+    head_port: int = 4242  # OpenTrack's own default for "UDP over network"
+    head_smooth_ms: int = 80  # replay the poses this much later but evenly; 0 = newest pose at once
+    head_invert_yaw: bool = False
+    head_invert_pitch: bool = False
+    head_invert_roll: bool = False
     update_checks: bool = True  # look for a new version of this app on GitHub
     update_channel: str = "stable"  # "stable" or "prerelease"
     omx: OmxConfig = field(default_factory=OmxConfig)
@@ -132,14 +139,22 @@ class StreamConfig:
     def validate(self) -> None:
         _check_types(
             self,
-            ("port", "output_idx", "fps", "width", "height", "gop", "video0_max_queued"),
-            ("dup_frames", "use_experimental_mod", "auto_start_device", "auto_enable_adb", "show_hud"),
-            ("host", "bitrate", "bufsize", "ffmpeg_path", "adb_path", "opendji_root", "backup_dir", "csv_log_path"),
+            ("port", "output_idx", "fps", "width", "height", "gop", "video0_max_queued",
+             "head_port", "head_smooth_ms"),
+            ("dup_frames", "use_experimental_mod", "auto_start_device", "auto_enable_adb", "show_hud",
+             "head_tracking", "head_invert_yaw", "head_invert_pitch", "head_invert_roll"),
+            ("host", "head_host", "bitrate", "bufsize", "ffmpeg_path", "adb_path", "opendji_root", "backup_dir", "csv_log_path"),
         )
         if not _HOST_RE.fullmatch(self.host):
             raise ValueError(f"Invalid host: {self.host!r}")
         if not (1 <= self.port <= 65535):
             raise ValueError(f"Invalid port: {self.port}")
+        if not _HOST_RE.fullmatch(self.head_host):
+            raise ValueError(f"Invalid head_host: {self.head_host!r}")
+        if not (1 <= self.head_port <= 65535):
+            raise ValueError(f"Invalid head_port: {self.head_port}")
+        if not (0 <= self.head_smooth_ms <= 500):
+            raise ValueError("head_smooth_ms must be between 0 and 500")
         if self.transport_mode not in VALID_TRANSPORT_MODES:
             raise ValueError(f"Unsupported transport_mode: {self.transport_mode!r}")
         if self.encoder_mode not in VALID_ENCODER_MODES:

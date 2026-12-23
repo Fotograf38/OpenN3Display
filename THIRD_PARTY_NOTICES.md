@@ -93,6 +93,7 @@ the packaging machine.
 | `device/pc-display/include/OMX_*.h` | MIT-style, The Khronos Group Inc. (2008) | Kept in each header |
 | `host/tools/zadig-2.9.exe` | GPL-3.0 | Section 2 |
 | `device/analog-sdr/n3_ui_font.h` (Barlow Medium and Bold 1.422 drawn as pixels, built into `n3_analog_disp`; no font file ships) | OFL-1.1, Copyright 2017 The Barlow Project Authors | `device/analog-sdr/LICENSE-Barlow.txt` and the header |
+| `tests/data/gfly-g3-sample.dat` (test data, not in any package) | MIT, Copyright 2026 the dji-goggles3-headpose authors | `tests/data/README.md` |
 
 In the portable ZIP, `licenses/` holds the FFmpeg licence, its build notes with the
 source commit, the adb notice and both version outputs

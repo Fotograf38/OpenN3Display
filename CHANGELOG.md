@@ -2,6 +2,10 @@
 
 All notable changes to **OpenN3Display** are documented in this file.
 
+## [Unreleased]
+
+- **PC streaming: head tracking to OpenTrack (experimental).** A switch on the Stream page, `stream --headtrack` and `headtrack` send the goggles' yaw, pitch and roll to OpenTrack (UDP, port 4242). `Ctrl+Alt+Home` centers the view. The app only reads the goggles' own attitude log over ADB, which arrives about 13 times a second; the poses in between are replayed evenly 80 ms later. Tested with a log from Goggles 3 and a simulated goggles side, **not yet on N3 hardware** ([details](docs/HEADTRACKING_PRELOG.md#live-head-tracking-in-the-app)).
+
 ## [0.6.3] — (2026-12-21)
 
 - **Analog: lower glass-to-glass latency (`40–50 ms`) & stutter elimination (`s2_sdr_daemon`, `n3_analog_disp`).**

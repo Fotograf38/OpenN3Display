@@ -9,6 +9,7 @@ import sys
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] in {
         "stream",
+        "headtrack",
         "status",
         "probe-gpu",
         "enable-adb",

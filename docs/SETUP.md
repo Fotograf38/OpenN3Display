@@ -75,6 +75,10 @@ openn3display stream --transport usb-adb --bitrate 12M --fps 60
 # Native sender only: cap the encode rate on 144 Hz+ desktops, and set how long to retry after a link drop
 openn3display stream --fps 60 --max-fps 60 --reconnect-sec 10
 
+# Head tracking to OpenTrack ("UDP over network", port 4242), with the stream or on its own (Enter centers the view)
+openn3display stream --headtrack
+openn3display headtrack --opentrack 127.0.0.1:4242 --smooth-ms 80
+
 # Or explicitly select legacy OMX backend
 openn3display stream --backend omx --bitrate 12M --fps 60
 

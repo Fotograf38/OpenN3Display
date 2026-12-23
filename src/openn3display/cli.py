@@ -5,14 +5,18 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+import math
 import subprocess
 import sys
+import threading
+import time
 
 from . import __version__
 from .analog import FPV_BANDS, AnalogController
 from .config import VALID_ENCODER_MODES, VALID_TRANSPORT_MODES, StreamConfig, load_settings
 from .device import DeviceController
 from .gpu_probe import detect_best_encoder
+from .head_tracker import HeadTracker
 from .install import Installer, steps
 from .mod_manager import ModManager, verify_vendor_backups
 from .stream_checks import CHECKS
@@ -72,6 +76,65 @@ def _analog_version(cfg: StreamConfig, *, update: bool, reinstall: bool) -> int:
     return 0 if out.ok else 1
 
 
+def _add_head_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--opentrack", metavar="HOST:PORT", default=None,
+                   help="Where OpenTrack listens (default: saved setting, 127.0.0.1:4242)")
+    p.add_argument("--smooth-ms", type=_whole(0, 500), default=None,
+                   help="Replay head poses this much later but evenly (0 = newest pose at once; default: saved setting, 80)")
+    for axis in ("yaw", "pitch", "roll"):
+        p.add_argument(f"--invert-{axis}", action=argparse.BooleanOptionalAction, default=None,
+                       help=f"Turn the {axis} axis around")
+
+
+def _use_head_options(cfg: StreamConfig, args: argparse.Namespace) -> None:
+    """Raises ValueError for an address that can't be used."""
+    if args.opentrack is not None:
+        host, colon, port = args.opentrack.rpartition(":")
+        if not (host and colon and port.isascii() and port.isdigit()):
+            raise ValueError(f"--opentrack needs HOST:PORT, not {args.opentrack!r}")
+        cfg.head_host, cfg.head_port = host, int(port)
+    if args.smooth_ms is not None:
+        cfg.head_smooth_ms = args.smooth_ms
+    for axis in ("yaw", "pitch", "roll"):
+        if (flip := getattr(args, f"invert_{axis}")) is not None:
+            setattr(cfg, f"head_invert_{axis}", flip)
+
+
+def _center_on_enter(head: HeadTracker) -> None:
+    for _line in sys.stdin:
+        head.recenter()
+        print("Centered.")
+
+
+def _headtrack(cfg: StreamConfig, duration: float) -> int:
+    if cfg.auto_enable_adb:
+        ok, msg = DeviceController(cfg, on_log=print).enable_adb_session()
+        if not ok:
+            print(f"FAILED: {msg}")
+            return 1
+    head = HeadTracker(cfg, on_log=print, on_state=lambda state: print(f"Head tracking: {state}"))
+    print(f"Sending head tracking to {cfg.head_host}:{cfg.head_port}. Enter centers the view, Ctrl+C stops.")
+    head.start()
+    threading.Thread(target=_center_on_enter, args=(head,), name="head-center", daemon=True).start()
+    started = shown = time.monotonic()
+    before = 0
+    try:
+        while not duration or time.monotonic() - started < duration:
+            time.sleep(0.1)
+            now = time.monotonic()
+            if now - shown >= 1.0:
+                if head.state == "on" and head.angles is not None:
+                    yaw, pitch, roll = head.angles
+                    print(f"yaw {yaw:7.1f}  pitch {pitch:6.1f}  roll {roll:7.1f}   "
+                          f"{(head.received - before) / (now - shown):3.0f} poses/s", flush=True)
+                before, shown = head.received, now
+    except KeyboardInterrupt:
+        pass
+    finally:
+        head.stop()
+    return 0 if head.received else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="openn3display", description="Low-latency Windows -> DJI Goggles N3 streamer.")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -96,6 +159,13 @@ def main(argv: list[str] | None = None) -> int:
     p_stream.add_argument("--no-auto-adb", action="store_true", help="Do not auto-trigger boot-adb.sh if ADB is absent")
     p_stream.add_argument("--dry-run-enc", action="store_true", help="Encode locally without opening TCP socket")
     p_stream.add_argument("--csv", default="", help="Optional CSV output path")
+    p_stream.add_argument("--headtrack", action=argparse.BooleanOptionalAction, default=None,
+                          help="Send the goggles' head movement to OpenTrack while streaming (default: saved setting)")
+    _add_head_options(p_stream)
+
+    p_head = sub.add_parser("headtrack", help="Send the goggles' head movement to OpenTrack, without a stream")
+    _add_head_options(p_head)
+    p_head.add_argument("--duration", type=float, default=0.0, help="Seconds (0 = until Ctrl+C)")
 
     sub.add_parser("status", help="Query goggles ADB, RNDIS, battery, /vendor, and UI status")
     sub.add_parser("probe-gpu", help="Auto-detect available hardware H.264 encoders (DXGI-NVENC, NVENC, QSV, AMF)")
@@ -277,7 +347,20 @@ def main(argv: list[str] | None = None) -> int:
         print(("OK: " if ok else "FAILED: ") + msg)
         return 0 if ok else 1
 
+    if args.cmd == "headtrack":
+        try:
+            _use_head_options(cfg, args)
+            cfg.validate()
+            if not math.isfinite(args.duration) or args.duration < 0:
+                raise ValueError("--duration must be a finite number >= 0")
+        except ValueError as exc:
+            print(f"ERROR: invalid configuration: {exc}", file=sys.stderr)
+            return 2
+        return _headtrack(cfg, args.duration)
+
     if args.cmd == "stream":
+        if args.headtrack is not None:
+            cfg.head_tracking = args.headtrack
         if args.host is not None:
             cfg.host = args.host
         if args.port is not None:
@@ -306,6 +389,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg.auto_start_device = not args.no_device_launch
         cfg.auto_enable_adb = not args.no_auto_adb
         try:
+            _use_head_options(cfg, args)
             cfg.validate()
         except ValueError as exc:
             print(f"ERROR: invalid configuration: {exc}", file=sys.stderr)
@@ -325,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
             cfg = replace(cfg, encoder_mode=dev.encoder or cfg.encoder_mode)  # type: ignore[arg-type]
 
         worker: StreamWorker | None = None
+        head: HeadTracker | None = None
         screen_back = True
         try:
             worker = StreamWorker(
@@ -337,6 +422,9 @@ def main(argv: list[str] | None = None) -> int:
                 ),
                 dry_run_enc=args.dry_run_enc,
             )
+            if cfg.head_tracking and not args.dry_run_enc:
+                head = HeadTracker(cfg, on_log=print, on_state=lambda state: print(f"Head tracking: {state}"))
+                head.start()
             stats = worker.run()
         except KeyboardInterrupt:
             if worker is not None:
@@ -346,6 +434,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: stream failed: {exc}", file=sys.stderr)
             return 1
         finally:
+            if head is not None:
+                head.stop()
             if started_device:
                 try:
                     screen_back, why = dev.restore_stock_ui()

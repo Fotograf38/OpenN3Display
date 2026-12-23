@@ -332,6 +332,8 @@ LIVE_HINT = Strip(
 
 START_SUB = "Puts your monitor on the goggles. Ctrl+Alt+S also starts and stops it, even inside a game."
 
+HEAD_STATES = {"": "Off", "waiting": "Waiting for the goggles", "on": "On", "lost": "No data, trying again"}
+
 
 class StreamPage(Page):
     name = "Stream"
@@ -387,6 +389,14 @@ class StreamPage(Page):
         Text(hud, "Show battery and temperature", theme.bold).pack(anchor="w")
         Text(hud, "Only on the goggles, not on your PC.", theme.small, fg=SUB).pack(anchor="w")
 
+        head = frame(f)
+        head.pack(fill="x", pady=(px(8), px(8)))
+        self.head = Switch(head, theme, lambda on: change(head_tracking=on))
+        self.head.pack(side="right")
+        Text(head, "Head tracking", theme.bold).pack(anchor="w")
+        Text(head, "Sends your head movement to OpenTrack. Ctrl+Alt+Home centers the view.", theme.small,
+             fg=SUB).pack(anchor="w")
+
         self.live, v = self._panel(20)
         grid = frame(v)
         grid.pack(fill="x")
@@ -406,7 +416,7 @@ class StreamPage(Page):
             Text(inner, label, theme.small, fg=SUB).pack(anchor="w")
         Text(v, "Settings", theme.bold).pack(anchor="w", pady=(px(18), px(6)))
         self.used: dict[str, Text] = {}
-        for title in ("Connection", "Bitrate limit", "Monitor", "Encoder"):
+        for title in ("Connection", "Bitrate limit", "Monitor", "Encoder", "Head tracking"):
             line = frame(v)
             line.pack(fill="x", pady=px(4))
             Text(line, title, theme.label, fg=SUB).pack(side="left")
@@ -449,10 +459,12 @@ class StreamPage(Page):
         self.monitor.choose(str(cfg.output_idx), enabled=free)
         self.encoder.show(flow.encoder_options(m, cfg.encoder_mode), cfg.encoder_mode)
         self.hud.show(cfg.show_hud)
+        self.head.show(cfg.head_tracking)
         encoder = m.encoder or cfg.encoder_mode
         for title, text in (("Connection", "Fast" if fast else "Plug and play"),
                             ("Bitrate limit", f"{flow.mbps(cfg.bitrate)} Mbps"), ("Monitor", str(cfg.output_idx + 1)),
-                            ("Encoder", flow.ENCODER_NAMES.get(encoder, "Automatic"))):
+                            ("Encoder", flow.ENCODER_NAMES.get(encoder, "Automatic")),
+                            ("Head tracking", HEAD_STATES[m.head])):
             self.used[title].configure(text=text)
         running = on or stopping
         stack([(self.setup, need_setup), (self.hero, not need_setup), (self.live, running),

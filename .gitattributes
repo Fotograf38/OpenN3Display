@@ -6,5 +6,6 @@
 *.so binary
 *.exe binary
 *.bin binary
+*.dat binary
 *.stamp text eol=lf
 SHA256SUMS.txt text eol=lf

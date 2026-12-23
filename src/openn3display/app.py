@@ -28,7 +28,8 @@ from .device import DeviceController, stop_bundled_adb_server
 from .diagnostics import RotatingLogWriter, export_support_bundle, log_file_path
 from .flow import Live, Model, Strip, app_update_notice, device_rows, last_line, side
 from .gpu_probe import detect_best_encoder
-from .hotkey import GlobalHotkey
+from .head_tracker import HeadTracker
+from .hotkey import VK_HOME, GlobalHotkey
 from .install import MIN_BATTERY, Goggles, Installer, Outcome, steps
 from .state import AppState, DeviceTaskRunner, StateMachine
 from .streamer import StreamStats, StreamWorker
@@ -74,6 +75,9 @@ def monitor_count() -> int:
 
 
 class OpenN3DisplayApp(tk.Tk):
+    _head: HeadTracker | None = None  # only while a stream with head tracking runs
+    _center_key: GlobalHotkey | None = None
+
     def __init__(self) -> None:
         super().__init__()
         self.title(f"{__app_name__} v{__version__}")
@@ -287,6 +291,9 @@ class OpenN3DisplayApp(tk.Tk):
         try:
             if self._hotkey.pressed():
                 self._on_hotkey()
+            center = self._center_key  # one look: the stream's thread clears it when the stream ends
+            if center is not None and center.pressed():
+                self._on_center_head()
             if not resizing:
                 self._show_news()
         finally:  # one error must not end the log, the statistics and the shortcut
@@ -322,6 +329,37 @@ class OpenN3DisplayApp(tk.Tk):
         else:
             self._log("Ctrl+Alt+S: starting the stream.")
             self._on_start_stream()
+
+    def _start_head_tracking(self, cfg: StreamConfig) -> None:
+        """Runs on the stream's thread. Head tracking is an extra: the stream goes on without it."""
+        try:
+            self._head = HeadTracker(
+                cfg, on_log=self._log, on_state=lambda state: self._safe_after(0, lambda: self._set(head=state)))
+            self._safe_after(0, lambda: self._set(head="waiting"))  # before the first "on" can come
+            self._head.start()
+        except Exception as exc:
+            self._log(f"Head tracking didn't start: {exc}")
+            self._stop_head_tracking()
+            return
+        self._log(f"Head tracking: sending to OpenTrack at {cfg.head_host}:{cfg.head_port}.")
+        self._center_key = GlobalHotkey(key=VK_HOME)
+        if not self._center_key.start():
+            self._log("Ctrl+Alt+Home doesn't work now: another program uses it. Use OpenTrack's own center key.")
+
+    def _stop_head_tracking(self) -> None:
+        head, key = self._head, self._center_key
+        self._head = self._center_key = None
+        if key is not None:
+            key.stop()
+        if head is not None:
+            head.stop()
+            self._safe_after(0, lambda: self._set(head=""))
+
+    def _on_center_head(self) -> None:
+        head = self._head  # one look: the stream's thread clears it when the stream ends
+        if head is not None:
+            head.recenter()
+            self._log("Head tracking: this is straight ahead now.")
 
     # ------------------------------------------------------------ Buttons --
 
@@ -900,6 +938,8 @@ class OpenN3DisplayApp(tk.Tk):
                     self._log("Stopped before the stream began.")
                     return
                 self._safe_after(0, lambda: self._on_stream_live(encoder))
+                if cfg.head_tracking:
+                    self._start_head_tracking(cfg)
                 stats = worker.run()
                 self._log(f"Stream ended after {stats.frames} frames ({stats.elapsed_sec:.1f} s).")
             except Exception as exc:
@@ -908,6 +948,7 @@ class OpenN3DisplayApp(tk.Tk):
                 self._log(f"Stream error: {exc}")
             finally:
                 self._stream_worker = None
+                self._stop_head_tracking()
                 if self._started_device:
                     self._fsm.transition(AppState.RESTORING_STOCK, label="RESTORING...")
                     self._safe_after(0, lambda: self._set(stream="stopping"))
