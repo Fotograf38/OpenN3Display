@@ -22,7 +22,7 @@ from openn3display.head_tracker import (ATTITUDE, TICKS_PER_SEC, VR_ATTITUDE, Gf
                                         Playback, _crc8, follow_log_command, wrap180)
 
 SAMPLE = (Path(__file__).parent / "data/gfly-g3-sample.dat").read_bytes()
-SHELL = shutil.which("sh")
+SHELL = shutil.which("sh" if sys.platform == "win32" else "bash")  # with `read -t`, like the goggles' mksh
 
 
 def record(kind: int, tick: int, payload: bytes) -> bytes:
@@ -139,7 +139,8 @@ def test_the_script_follows_the_newest_log_into_the_next_file(tmp_path: Path) ->
     time.sleep(1.1)  # `ls -t` needs a newer time
     first = logs / "GFLY-0002-01.DAT"
     first.write_bytes(b"x" * 9000)
-    proc = subprocess.Popen([SHELL, "-c", follow_log_command(tmp_path.as_posix())], stdout=subprocess.PIPE)
+    proc = subprocess.Popen([SHELL, "-c", follow_log_command(tmp_path.as_posix())],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         assert proc.stdout.read(4096) == b"x" * 4096  # only the end of what was there
         with first.open("ab") as log:
@@ -150,6 +151,23 @@ def test_the_script_follows_the_newest_log_into_the_next_file(tmp_path: Path) ->
         assert proc.stdout.read(9) == b"next file"
         assert proc.stdout.read() == b""  # nothing new for a while: it ends by itself
         assert proc.wait(5) == 0
+    finally:
+        proc.kill()
+        proc.stdin.close()
+        proc.stdout.close()
+
+
+@pytest.mark.skipif(SHELL is None, reason="needs sh")
+def test_the_script_ends_when_the_pc_hangs_up(tmp_path: Path) -> None:
+    logs = tmp_path / "flight0001/gls_flyctrl"
+    logs.mkdir(parents=True)
+    (logs / "GFLY-0001-01.DAT").write_bytes(b"log")
+    proc = subprocess.Popen([SHELL, "-c", follow_log_command(tmp_path.as_posix())],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        assert proc.stdout.read(3) == b"log"
+        proc.stdin.close()
+        assert proc.wait(2) == 0  # sooner than the 3 s without a new pose
     finally:
         proc.kill()
         proc.stdout.close()

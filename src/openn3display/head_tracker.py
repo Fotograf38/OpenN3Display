@@ -52,30 +52,38 @@ class HeadPose(NamedTuple):
 def follow_log_command(blackbox: str = "/blackbox") -> str:
     """Shell script for the goggles: write the newest GFLY log to stdout as it grows.
 
-    It ends by itself when nobody reads any more (the write fails) or the log stops growing for
-    3 s, so nothing stays behind on the goggles. The log goes on in a new file at about 100 MiB.
+    It ends by itself when the PC hangs up or the log stops growing for about 3 s, so nothing
+    stays behind on the goggles. The log goes on in a new file at about 100 MiB.
+
+    Starting a program costs the N3 about 13 ms of CPU, so `cat` and `sleep` in a loop took 67 %
+    of a core. The stock busybox starts in under 3 ms, and `read -t` waits without a program:
+    stdin is the connection to the PC, which stays silent until it closes. `tail -f` can't be
+    used, because SELinux refuses its inotify watch.
     """
     return f"""f=$(ls -t {blackbox}/flight*/gls_flyctrl/GFLY-*.DAT 2>/dev/null | head -n 1)
 [ -n "$f" ] || exit 1
+b=/sbin/busybox
+[ -x $b ] || b=
 exec 3<"$f" || exit 1
 tail -c 4096 <&3 || exit 1
 n=0; size=0; idle=0
 while :; do
-  cat <&3 || exit 0
-  sleep 0.02 || exit 1
+  $b cat <&3 || exit 0
+  read -t 0.03 x
+  [ $? -gt 128 ] || exit 0
   n=$((n+1))
   [ $n -ge 25 ] || continue
   n=0
-  s=$(stat -c %s "$f")
+  s=$($b stat -c %s "$f")
   if [ "$s" != "$size" ]; then size=$s; idle=0; continue; fi
   new=$(ls -t "${{f%/*}}"/GFLY-*.DAT 2>/dev/null | head -n 1)
   if [ -n "$new" ] && [ "$new" != "$f" ]; then
-    cat <&3 || exit 0
+    $b cat <&3 || exit 0
     f=$new; size=0; idle=0
     exec 3<"$f" || exit 1
   else
     idle=$((idle+1))
-    [ $idle -lt 6 ] || exit 0
+    [ $idle -lt 4 ] || exit 0
   fi
 done"""
 

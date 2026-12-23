@@ -28,12 +28,19 @@ type, a 32-bit counter at 3.84 MHz, the payload XORed with the counter's low byt
 
 - **PROVEN offline** on a log from Goggles 3 (`tests/data/`): sizes, CRC8, offsets and 5.00 ms
   between poses.
-- **Indirect evidence for the N3:** the 19,205 ticks between poses reported in issue #17 are
-  5.00 ms at 3.84 MHz, and the 199.28 quaternion records per second below match `0x4A4D`.
-- **OPEN on the N3:** the record layout, the signs of the axes, whether the log keeps growing
-  while Fast runs with `dji_glasses` stopped (on Goggles 2 it is reported to stop after about
-  300 s), and the feel. `openn3display headtrack` prints the angles and the poses per second.
-  If the layout differs, the log names the record types it found.
+- **PROVEN live on an N3** (01.00.0900, 2026-12-23, lying on a desk, DJI menu on): the same
+  layout, 200 poses/s with 5.00 ms between them (4.97 to 5.03). In 15 s the blocks came 63 ms
+  apart (median), p95 141 ms, maximum 625 ms. The log still grew 9 minutes after power-on. No
+  process stayed on the goggles after a stop.
+- **Cost on the goggles (PROVEN):** 12 % of one core. The first version took 67 %, because every
+  start of toybox `cat` or `sleep` costs about 13 ms of CPU there. The stock `/sbin/busybox`
+  starts in under 3 ms, and the shell's own `read -t` waits without starting anything.
+  `tail -f` fails with "Permission denied" on its inotify watch.
+- **OPEN on the N3:** the signs of the axes while worn, whether the log keeps growing during a
+  long Fast stream (on Goggles 2 it is reported to stop after about 300 s), the effect on the
+  stream's latency, and the feel. `openn3display headtrack` prints the angles and poses per second.
+- **Center the view while wearing the goggles.** Lying on the desk they read a pitch near -80
+  degrees, where yaw and roll run into each other, so a center taken there is of no use.
 
 The log reaches the PC in blocks, ~77 ms apart (median, see below). By default the poses in a
 block are replayed at their own pace, 80 ms later (`--smooth-ms`, `head_smooth_ms`). With 0 the
